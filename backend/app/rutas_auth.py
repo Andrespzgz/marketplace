@@ -9,7 +9,7 @@ from mysql.connector import IntegrityError, errorcode
 from . import correo
 from .contrasenas import ResultadoVerificacion, generar_hash, verificar_contrasena
 from .db import actualizar, confirmar, consultar, ejecutar
-from .seguridad import login_requerido, usuario_actual
+from .seguridad import login_requerido, perfil_publico, usuario_actual
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -138,10 +138,7 @@ def ingresar():
 
     session.permanent = True
     session["id_cuenta"] = cuenta["id"]
-    session["nombre"] = cuenta["nombre"]
-    session["email"] = cuenta["email"]
-    session["rol"] = cuenta["rol"]
-    return jsonify(usuario=usuario_actual())
+    return jsonify(usuario=perfil_publico(cuenta))
 
 
 @bp.route("/salir", methods=["GET", "POST"])

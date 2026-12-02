@@ -14,9 +14,9 @@
 
 ## 3. Autorización y perfil
 
-- [ ] 3.1 Resolver una vez por solicitud la cuenta activa y el rol vigente. Probar los decoradores con una sesión ausente, una cuenta desactivada, un rol permitido y un rol insuficiente.
-- [ ] 3.2 Limitar lectura y edición al titular, admitir solo el nombre y exponer únicamente el perfil público. Verificar que la lectura y edición del perfil propio funcionan, que los accesos ajenos reciben 403 y que los campos prohibidos reciben 400 sin cambios parciales.
-- [ ] 3.3 Parametrizar la búsqueda del directorio y verificar que sigue mostrando solo cuentas activas dentro de su comportamiento previsto.
+- [x] 3.1 Resolver una vez por solicitud la cuenta activa y el rol vigente. Probar los decoradores con una sesión ausente, una cuenta desactivada, un rol permitido y un rol insuficiente.
+- [x] 3.2 Limitar lectura y edición al titular, admitir solo el nombre y exponer únicamente el perfil público. Verificar que la lectura y edición del perfil propio funcionan, que los accesos ajenos reciben 403 y que los campos prohibidos reciben 400 sin cambios parciales.
+- [x] 3.3 Parametrizar la búsqueda del directorio y verificar que sigue mostrando solo cuentas activas dentro de su comportamiento previsto.
 
 ## 4. Integración web y verificación de despliegue
 

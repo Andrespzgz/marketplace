@@ -1,18 +1,32 @@
 """Utilidades de autenticación y autorización."""
 from functools import wraps
 
-from flask import abort, session
+from flask import abort, g, session
+
+from .db import consultar
+
+
+def perfil_publico(cuenta):
+    return {campo: cuenta[campo] for campo in ("id", "nombre", "email", "rol")}
+
+
+def consultar_cuenta_activa(id_cuenta):
+    return consultar(
+        "SELECT id, nombre, email, rol FROM cuentas WHERE id = %s AND estado = %s",
+        (id_cuenta, "activo"),
+        uno=True,
+    )
 
 
 def usuario_actual():
-    if "id_cuenta" not in session:
-        return None
-    return {
-        "id": session["id_cuenta"],
-        "nombre": session.get("nombre"),
-        "email": session.get("email"),
-        "rol": session.get("rol"),
-    }
+    if "usuario_actual" not in g:
+        id_cuenta = session.get("id_cuenta")
+        g.usuario_actual = (
+            consultar_cuenta_activa(id_cuenta)
+            if type(id_cuenta) is int and id_cuenta > 0
+            else None
+        )
+    return g.usuario_actual
 
 
 def login_requerido(vista):

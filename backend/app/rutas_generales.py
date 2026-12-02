@@ -1,9 +1,9 @@
 """Rutas de soporte y ejemplos: salud, configuración, directorio, perfil y API externa."""
-from flask import Blueprint, abort, current_app, jsonify, request, session
+from flask import Blueprint, abort, current_app, jsonify, request
 
 from . import api_externa
-from .db import confirmar, consultar, ejecutar
-from .seguridad import login_requerido
+from .db import actualizar, confirmar, consultar
+from .seguridad import consultar_cuenta_activa, login_requerido, usuario_actual
 
 bp = Blueprint("general", __name__, url_prefix="/api")
 
@@ -32,33 +32,58 @@ def directorio():
     termino = request.args.get("q", "")
     resultados = consultar(
         "SELECT id, nombre, rol FROM cuentas "
-        f"WHERE estado = 'activo' AND nombre LIKE '%{termino}%' ORDER BY nombre"
+        "WHERE estado = 'activo' AND nombre LIKE %s ORDER BY nombre",
+        (f"%{termino}%",),
     )
     return jsonify(resultados=resultados)
 
 
 # --------------------------------------------------------------------- Perfil
+def _perfil_propio(id_cuenta):
+    cuenta = usuario_actual()
+    if cuenta["id"] != id_cuenta:
+        abort(403)
+    return cuenta
+
+
 @bp.get("/cuentas/<int:id_cuenta>")
 @login_requerido
 def ver_cuenta(id_cuenta):
-    cuenta = consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True)
-    if not cuenta:
-        abort(404)
-    return jsonify(cuenta=cuenta)
+    return jsonify(cuenta=_perfil_propio(id_cuenta))
 
 
 @bp.put("/cuentas/<int:id_cuenta>")
 @login_requerido
 def actualizar_cuenta(id_cuenta):
-    datos = request.get_json(silent=True) or {}
-    if not datos:
-        abort(400, description="No hay datos para actualizar.")
-    asignaciones = ", ".join(f"{campo} = %s" for campo in datos)
-    ejecutar(f"UPDATE cuentas SET {asignaciones} WHERE id = %s", (*datos.values(), id_cuenta))
+    cuenta = _perfil_propio(id_cuenta)
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict) or datos.keys() != {"nombre"} or not isinstance(datos["nombre"], str):
+        abort(400, description="Solo se admite el campo nombre como texto.")
+
+    nombre = datos["nombre"].strip()
+    if not 1 <= len(nombre) <= 120:
+        abort(400, description="El nombre debe tener entre 1 y 120 caracteres.")
+    try:
+        nombre.encode("utf-8")
+    except UnicodeEncodeError:
+        abort(400, description="El nombre debe ser texto Unicode válido.")
+
+    if nombre == cuenta["nombre"]:
+        return jsonify(cuenta=cuenta)
+
+    filas = actualizar(
+        "UPDATE cuentas SET nombre = %s WHERE id = %s AND estado = 'activo'",
+        (nombre, id_cuenta),
+    )
     confirmar()
-    if id_cuenta == session.get("id_cuenta") and "nombre" in datos:
-        session["nombre"] = datos["nombre"]
-    return jsonify(cuenta=consultar("SELECT * FROM cuentas WHERE id = %s", (id_cuenta,), uno=True))
+    if filas:
+        return jsonify(cuenta={**cuenta, "nombre": nombre})
+
+    # Otra solicitud pudo guardar el mismo nombre o desactivar la cuenta.
+    cuenta = consultar_cuenta_activa(id_cuenta)
+    if cuenta is None:
+        abort(401)
+    return jsonify(cuenta=cuenta)
 
 
 # ---------------------------------------------------------------- API externa
@@ -75,7 +100,7 @@ def ejemplo_api_externa():
         if caso == "healthsync":
             respuesta = api_externa.get(
                 api_externa.url("dataPoints"),
-                params={"schema": "heart-rate", "usuario": session["id_cuenta"], "dias": 1},
+                params={"schema": "heart-rate", "usuario": usuario_actual()["id"], "dias": 1},
             )
             return jsonify(fuente="Open mHealth (simulada)", muestras=respuesta.json()[:5])
         respuesta = api_externa.post(
