@@ -2,7 +2,7 @@
 
 ## 1. Registro y almacenamiento de contraseñas
 
-- [ ] 1.1 Crear un módulo de contraseñas compartido por registro, login y `seed`. Verificar la compatibilidad de lectura con ambos formatos, el uso de sales individuales y que el hash nuevo cabe en MySQL. Medir el costo en Docker.
+- [x] 1.1 Crear un módulo de contraseñas compartido por registro, login y `seed`. Verificar la compatibilidad de lectura con ambos formatos, el uso de sales individuales y que el hash nuevo cabe en MySQL. Medir el costo en Docker.
 - [ ] 1.2 Actualizar las altas y `seed` para escribir hashes adaptativos. Verificar que repetir `seed` conserva las cuentas existentes y que una base limpia recibe una cuenta de administrador y cuatro cuentas de prueba activas.
 - [ ] 1.3 Validar en Flask los campos de alta y los roles públicos de Marketplace. Conservar la confirmación en Mailpit y comprobar el alta pendiente, el rechazo de datos inválidos y la respuesta 409 ante correos duplicados, incluidos registros concurrentes.
 
