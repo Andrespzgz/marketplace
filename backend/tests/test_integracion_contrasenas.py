@@ -4,14 +4,17 @@ import hashlib
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
 import mysql.connector
 
-from app import create_app, rutas_auth, seed
+from app import create_app, limite_login, rutas_auth, seed
 from app.config import parametros_db
 from app.contrasenas import ResultadoVerificacion, generar_hash, verificar_contrasena
 
@@ -23,6 +26,7 @@ from app.contrasenas import ResultadoVerificacion, generar_hash, verificar_contr
 class IntegracionContrasenasTest(unittest.TestCase):
     email = "cuenta-legada@marketplace.test"
     password = "Contraseña sintética 1"
+    origen = "http://127.0.0.1:8080"
 
     def setUp(self):
         self.assertEqual(os.environ.get("MYSQL_DATABASE"), "marketplace_auth_test")
@@ -33,14 +37,31 @@ class IntegracionContrasenasTest(unittest.TestCase):
         with mysql.connector.connect(**config) as conn, conn.cursor() as cursor:
             cursor.execute(f"CREATE DATABASE {base}")
 
-        entorno = patch.dict(os.environ, {"CASO": "marketplace", "MYSQL_DATABASE": base})
+        temporal = TemporaryDirectory()
+        self.addCleanup(temporal.cleanup)
+        entorno = patch.dict(
+            os.environ,
+            {
+                "CASO": "marketplace",
+                "MYSQL_DATABASE": base,
+                "SECRET_KEY": "clave-sintetica-de-pruebas-de-sesion-41",
+                "APP_ALLOWED_ORIGINS": "http://127.0.0.1:8080,http://127.0.0.1:5173",
+                "LOGIN_LIMIT_DB": str(Path(temporal.name) / "login.sqlite3"),
+                "LOGIN_TRUSTED_PROXY": "",
+            },
+        )
         entorno.start()
         self.addCleanup(entorno.stop)
         esquema = Path(__file__).resolve().parents[2] / "database/init/01-esquema-base.sql"
         self.ejecutar(esquema.read_text(encoding="utf-8"))
         self.app = create_app()
         self.app.config["TESTING"] = True
-        self.cliente = self.app.test_client()
+        self.cliente = self.nuevo_cliente()
+
+    def nuevo_cliente(self, app=None):
+        cliente = (app if app is not None else self.app).test_client()
+        cliente.environ_base["HTTP_ORIGIN"] = self.origen
+        return cliente
 
     def ejecutar(self, sql, parametros=()):
         with mysql.connector.connect(**parametros_db()) as conn:
@@ -96,7 +117,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
         )
         for campo in ("id", "nombre", "email", "rol", "estado", "creado_en"):
             self.assertEqual(vigente[campo], anterior[campo])
-        self.assertEqual(self.ingresar(cliente=self.app.test_client()).status_code, 200)
+        self.assertEqual(self.ingresar(cliente=self.nuevo_cliente()).status_code, 200)
         self.assertEqual(self.cuenta(), vigente)
 
     def test_contrasena_incorrecta_y_cuenta_pendiente_no_migran(self):
@@ -130,7 +151,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
             ThreadPoolExecutor(max_workers=2) as grupo,
         ):
             solicitudes = [
-                grupo.submit(self.ingresar, cliente=self.app.test_client()) for _ in range(2)
+                grupo.submit(self.ingresar, cliente=self.nuevo_cliente()) for _ in range(2)
             ]
             for solicitud in solicitudes:
                 self.assertEqual(solicitud.result(timeout=20).status_code, 200)
@@ -174,7 +195,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
                 ResultadoVerificacion.VALIDA,
             )
             respuesta = self.ingresar(
-                password=password, email=fila["email"], cliente=self.app.test_client()
+                password=password, email=fila["email"], cliente=self.nuevo_cliente()
             )
             self.assertEqual(respuesta.status_code, 200)
 
@@ -279,7 +300,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
         with patch.object(rutas_auth.correo, "enviar") as enviar:
             respuesta = self.cliente.post(
                 "/api/auth/registro",
-                data=self.datos_registro(
+                json=self.datos_registro(
                     nombre="  Cuenta de prueba  ",
                     email="  Alta+Prueba@Marketplace.Test  ",
                     password=password,
@@ -325,7 +346,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
             return generar_hash_real(password)
 
         def registrar(email):
-            return self.app.test_client().post(
+            return self.nuevo_cliente().post(
                 "/api/auth/registro", json=self.datos_registro(email=email)
             )
 
@@ -346,7 +367,7 @@ class IntegracionContrasenasTest(unittest.TestCase):
 
     def test_registro_healthsync_conserva_sus_reglas_de_activacion(self):
         with patch.dict(os.environ, {"CASO": "healthsync"}):
-            cliente = create_app().test_client()
+            cliente = self.nuevo_cliente(create_app())
         with patch.object(rutas_auth.correo, "enviar"):
             for rol, estado in (("paciente", "activo"), ("profesional", "pendiente")):
                 with self.subTest(rol=rol):
@@ -356,3 +377,151 @@ class IntegracionContrasenasTest(unittest.TestCase):
                     )
                     self.assertEqual(respuesta.status_code, 201)
                     self.assertEqual(self.cuenta(email)["estado"], estado)
+
+    def test_cierre_exige_post_y_origen_y_limpia_cookie(self):
+        self.insertar(generar_hash(self.password))
+        with self.cliente.session_transaction() as sesion:
+            sesion["rol_anterior"] = "dato legado"
+        respuesta = self.ingresar()
+        self.assertEqual(respuesta.status_code, 200)
+        cookie = self.cliente.get_cookie("sesion")
+        self.assertTrue(cookie.http_only)
+        self.assertEqual(cookie.same_site, "Lax")
+        self.assertFalse(cookie.secure)
+        self.assertAlmostEqual((cookie.expires - datetime.now(UTC)).total_seconds(), 28800, delta=5)
+        self.assertEqual(self.app.permanent_session_lifetime.total_seconds(), 28800)
+        with self.cliente.session_transaction() as sesion:
+            self.assertNotIn("rol_anterior", sesion)
+
+        por_get = self.cliente.get("/api/auth/salir")
+        self.assertEqual(por_get.status_code, 405)
+        self.assertIn("POST", por_get.headers["Allow"])
+        self.cliente.environ_base.pop("HTTP_ORIGIN")
+        self.assertEqual(self.cliente.post("/api/auth/salir", json={}).status_code, 403)
+        rechazo = self.cliente.post(
+            "/api/auth/salir", json={}, headers={"Origin": "https://otro.test"}
+        )
+        self.assertEqual(rechazo.status_code, 403)
+        self.assertNotIn("Access-Control-Allow-Origin", rechazo.headers)
+        self.assertEqual(self.cliente.get("/api/auth/yo").status_code, 200)
+
+        cierre = self.cliente.post("/api/auth/salir", json={}, headers={"Origin": self.origen})
+        self.assertEqual(cierre.status_code, 200)
+        self.assertIsNone(self.cliente.get_cookie("sesion"))
+        self.assertEqual(self.cliente.get("/api/auth/yo").status_code, 401)
+
+    def test_escrituras_web_rechazan_origen_ajeno_y_formularios(self):
+        self.insertar(generar_hash(self.password))
+        cuenta = self.cuenta()
+        credenciales = {"email": self.email, "password": self.password}
+        origen_ajeno = {"Origin": "https://otro.test"}
+        self.assertEqual(
+            self.cliente.post("/api/auth/ingresar", json=credenciales, headers=origen_ajeno).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.cliente.post(
+                "/api/auth/registro", json=self.datos_registro(), headers=origen_ajeno
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.cliente.post("/api/auth/registro", data=self.datos_registro()).status_code,
+            415,
+        )
+        self.assertEqual(self.ingresar().status_code, 200)
+        perfil = f"/api/cuentas/{cuenta['id']}"
+        self.assertEqual(
+            self.cliente.put(perfil, json={"nombre": "Otro nombre"}, headers=origen_ajeno).status_code,
+            403,
+        )
+        self.assertEqual(self.cuenta(), cuenta)
+        self.assertEqual(
+            self.cliente.put(
+                perfil, json={"nombre": "Nombre por Vite"},
+                headers={"Origin": "http://127.0.0.1:5173"},
+            ).status_code,
+            200,
+        )
+
+    def test_configuracion_https_emite_cookie_secure_y_exige_secreto(self):
+        self.insertar(generar_hash(self.password))
+        origen = "https://marketplace.test"
+        with patch.dict(os.environ, {"APP_ALLOWED_ORIGINS": origen}):
+            cliente = create_app().test_client()
+        respuesta = cliente.post(
+            "/api/auth/ingresar",
+            base_url=origen,
+            headers={"Origin": origen},
+            json={"email": self.email, "password": self.password},
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(cliente.get_cookie("sesion", domain="marketplace.test").secure)
+        with patch.dict(os.environ, {"SECRET_KEY": "plantilla-secreta"}):
+            with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+                create_app()
+
+    def test_limite_de_cuerpo_en_el_borde_y_sin_content_length(self):
+        ruta = "/api/auth/salir"
+        limite = 32 * 1024
+        exacto = b"{}" + b" " * (limite - 2)
+        for cuerpo, estado in ((exacto, 200), (exacto + b" ", 413)):
+            with self.subTest(bytes=len(cuerpo)):
+                respuesta = self.cliente.post(ruta, data=cuerpo, content_type="application/json")
+                self.assertEqual(respuesta.status_code, estado)
+                respuesta = self.cliente.post(
+                    ruta,
+                    content_type="application/json",
+                    environ_overrides={
+                        "CONTENT_LENGTH": None,
+                        "HTTP_TRANSFER_ENCODING": "chunked",
+                        "wsgi.input_terminated": True,
+                        "wsgi.input": BytesIO(cuerpo),
+                    },
+                )
+                self.assertEqual(respuesta.status_code, estado)
+
+    def test_cupo_login_compartido_por_direccion_y_renovado_al_minuto(self):
+        segunda_app = create_app()
+        otro_proceso = self.nuevo_cliente(segunda_app)
+        destino = "/api/auth/ingresar"
+        datos = {"email": "ficticio@marketplace.test", "password": self.password}
+        with patch.object(limite_login, "time", return_value=1000) as reloj:
+            for i in range(10):
+                cliente = self.cliente if i % 2 == 0 else otro_proceso
+                respuesta = cliente.post(
+                    destino, json=datos, headers={"X-Real-IP": f"192.0.2.{i + 1}"}
+                )
+                self.assertEqual(respuesta.status_code, 401)
+            respuesta = otro_proceso.post(destino, json=datos)
+            self.assertEqual(respuesta.status_code, 429)
+            self.assertEqual(respuesta.headers["Retry-After"], "60")
+            independiente = self.cliente.post(
+                destino, json=datos, environ_overrides={"REMOTE_ADDR": "192.0.2.30"}
+            )
+            self.assertEqual(independiente.status_code, 401)
+            reloj.return_value = 1060
+            self.assertEqual(otro_proceso.post(destino, json=datos).status_code, 401)
+
+    def test_errores_inesperados_solo_detallan_el_fallo_en_logs(self):
+        detalle = "marcador interno ficticio"
+        with (
+            patch.object(rutas_auth, "consultar", side_effect=RuntimeError(detalle)),
+            self.assertLogs(self.app.logger, level="ERROR") as logs,
+        ):
+            respuesta = self.ingresar()
+        self.assertEqual(respuesta.status_code, 500)
+        self.assertEqual(respuesta.json, {"error": "Ocurrió un error interno."})
+        self.assertIn(detalle, "\n".join(logs.output))
+
+    def test_la_ip_reenviada_solo_se_acepta_del_proxy_configurado(self):
+        proxy = [(2, 1, 6, "", ("192.0.2.1", 0))]
+        with patch.object(limite_login.socket, "getaddrinfo", return_value=proxy):
+            self.assertEqual(
+                limite_login.ip_cliente("192.0.2.1", "198.51.100.1", "web"),
+                "198.51.100.1",
+            )
+            self.assertEqual(
+                limite_login.ip_cliente("192.0.2.2", "198.51.100.1", "web"),
+                "192.0.2.2",
+            )

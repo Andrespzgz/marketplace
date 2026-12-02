@@ -1,32 +1,29 @@
 // Robot periódico (servicio "worker").
 //
-// Cada WORKER_INTERVAL_SECONDS segundos consulta al backend las cuentas
-// pendientes de aprobación (/api/internal/pendientes) y deja un registro de
-// cada una. Cada grupo amplía ejecutar_ciclo() con la lógica de sus robots:
-// aprobación automática, despacho de ejecuciones programadas, monitoreo de
-// alertas, etc.
+// Cada WORKER_INTERVAL_SECONDS segundos revisa perfiles pendientes y solicita
+// la aprobación de los elegibles. También procesa los correos ya confirmados.
 
 #include <curl/curl.h>
 
+#include <chrono>
 #include <csignal>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <unistd.h>
 
-static volatile bool detener = false;
+static volatile std::sig_atomic_t detener = 0;
 
-static void manejar_senal(int) { detener = true; }
+static void manejar_senal(int) { detener = 1; }
 
 static size_t acumular(char* datos, size_t tam, size_t n, void* destino) {
     static_cast<std::string*>(destino)->append(datos, tam * n);
     return tam * n;
 }
 
-static std::string get(const std::string& url, const std::string& token, long* codigo) {
+static std::string solicitar(const std::string& url, const std::string& token,
+                             long* codigo, bool post = false) {
     std::string cuerpo;
     CURL* curl = curl_easy_init();
     if (!curl) return cuerpo;
@@ -38,6 +35,10 @@ static std::string get(const std::string& url, const std::string& token, long* c
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, acumular);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &cuerpo);
+    if (post) {
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
+    }
 
     if (curl_easy_perform(curl) == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, codigo);
@@ -49,40 +50,33 @@ static std::string get(const std::string& url, const std::string& token, long* c
     return cuerpo;
 }
 
-// Registra una cuenta pendiente en el log del robot.
-static void registrar_pendiente(const char* id, const char* nombre_cuenta, const char* email) {
-    char nombre[64];
-    strcpy(nombre, nombre_cuenta);
-
-    char comando[512];
-    sprintf(comando, "echo \"[robot] Pendiente #%s: %s <%s>\" | tee -a /tmp/robot.log", id, nombre, email);
-    system(comando);
-}
-
 static void ejecutar_ciclo(const std::string& backend, const std::string& token) {
+    const std::string ruta = backend + "/api/internal/aprobaciones";
     long codigo = 0;
-    std::string respuesta = get(backend + "/api/internal/pendientes", token, &codigo);
+    std::string respuesta = solicitar(ruta + "/candidatos", token, &codigo);
+    if (codigo == 404) {
+        std::cout << "[robot] Verificación de Marketplace deshabilitada." << std::endl;
+        return;
+    }
     if (codigo != 200) {
         std::cout << "[robot] El backend respondió " << codigo << std::endl;
         return;
     }
 
-    std::istringstream lineas(respuesta);
-    std::string linea;
-    int total = 0;
-    while (std::getline(lineas, linea)) {
-        size_t a = linea.find('|');
-        size_t b = linea.rfind('|');
-        if (a == std::string::npos || a == b) continue;
-        std::string id = linea.substr(0, a);
-        std::string nombre = linea.substr(a + 1, b - a - 1);
-        std::string email = linea.substr(b + 1);
-        registrar_pendiente(id.c_str(), nombre.c_str(), email.c_str());
-        total++;
+    std::istringstream candidatos(respuesta);
+    unsigned long long id;
+    unsigned int longitud;
+    bool correo_valido, rol_valido;
+    while (!detener && candidatos >> id >> longitud >> correo_valido >> rol_valido) {
+        if (longitud < 3 || !correo_valido || !rol_valido) continue;
+        solicitar(ruta + "/" + std::to_string(id), token, &codigo, true);
+        std::cout << "[robot] Solicitud #" << id << ": HTTP " << codigo << std::endl;
     }
-    std::cout << "[robot] Ciclo terminado. Cuentas pendientes: " << total << std::endl;
-
-    // TODO (cada grupo): lógica de sus robots.
+    for (int i = 0; i < 10 && !detener; ++i) {
+        respuesta = solicitar(ruta + "/correos", token, &codigo, true);
+        if (codigo != 200 || respuesta.find("sin_pendientes") != std::string::npos) break;
+    }
+    std::cout << "[robot] Ciclo terminado." << std::endl;
 }
 
 int main() {
@@ -101,8 +95,9 @@ int main() {
     std::cout << "[robot] Iniciado. Intervalo: " << intervalo << " s" << std::endl;
 
     while (!detener) {
+        const auto siguiente = std::chrono::steady_clock::now() + std::chrono::seconds(intervalo);
         ejecutar_ciclo(url_backend, token_worker);
-        for (int i = 0; i < intervalo * 5 && !detener; i++) {
+        while (!detener && std::chrono::steady_clock::now() < siguiente) {
             usleep(200000);
         }
     }

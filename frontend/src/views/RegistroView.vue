@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import { api } from "@/api";
 
 const roles = ref({});
-const formulario = ref({ nombre: "", email: "", password: "", rol: "" });
+const formulario = ref({ nombre: "", email: "", password: "", rol: "", codigo_referido: "" });
+const verificacion = ref(false);
 const mensaje = ref("");
 const error = ref("");
 
@@ -16,7 +17,9 @@ const rolesPublicos = computed(() =>
 
 onMounted(async () => {
   try {
-    roles.value = (await api("/config")).roles;
+    const config = await api("/config");
+    roles.value = config.roles;
+    verificacion.value = config.verificacion;
     if (rolesPublicos.value.length) formulario.value.rol = rolesPublicos.value[0].clave;
   } catch (e) {
     error.value = e.message;
@@ -56,6 +59,10 @@ async function registrar() {
         <select id="rol" v-model="formulario.rol" class="form-select">
           <option v-for="rol in rolesPublicos" :key="rol.clave" :value="rol.clave">{{ rol.etiqueta }}</option>
         </select>
+      </div>
+      <div v-if="verificacion" class="mb-3">
+        <label class="form-label" for="codigo-referido">Código de referido (opcional)</label>
+        <input id="codigo-referido" v-model.trim="formulario.codigo_referido" class="form-control" />
       </div>
       <div v-if="mensaje" class="alert alert-success py-2">{{ mensaje }}</div>
       <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>

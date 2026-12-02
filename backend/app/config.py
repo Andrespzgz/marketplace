@@ -3,8 +3,18 @@ import json
 import os
 from datetime import timedelta
 from pathlib import Path
+from tempfile import gettempdir
+from urllib.parse import urlsplit
+
+from cryptography.fernet import Fernet
 
 RAIZ_CASOS = Path(__file__).resolve().parents[2] / "casos"
+ORIGENES_LOCALES = (
+    "http://localhost:8080",
+    "http://127.0.0.1:8080",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
 
 
 def cargar_caso() -> dict:
@@ -28,17 +38,60 @@ def parametros_db() -> dict:
 
 
 def cargar_configuracion() -> dict:
+    secreto = os.environ.get("SECRET_KEY", "").strip()
+    if len(secreto) < 32:
+        raise RuntimeError("Configura SECRET_KEY con un valor aleatorio de al menos 32 caracteres.")
+
+    origenes = frozenset(
+        origen.strip().rstrip("/")
+        for origen in os.environ.get("APP_ALLOWED_ORIGINS", ",".join(ORIGENES_LOCALES)).split(",")
+        if origen.strip()
+    )
+    if not origenes:
+        raise RuntimeError("APP_ALLOWED_ORIGINS debe incluir al menos un origen web.")
+    for origen in origenes:
+        url = urlsplit(origen)
+        if (
+            url.scheme not in {"http", "https"}
+            or not url.hostname
+            or url.username is not None
+            or url.path or url.query or url.fragment
+            or (url.scheme == "http" and url.hostname not in {"localhost", "127.0.0.1", "::1"})
+        ):
+            raise RuntimeError("APP_ALLOWED_ORIGINS solo admite orígenes HTTPS o HTTP locales.")
+
     caso = cargar_caso()
+    clave_verificacion = os.environ.get("MARKETPLACE_VERIFICATION_KEY", "").strip()
+    cifrador = None
+    token_worker = os.environ.get("WORKER_TOKEN", "worker-token")
+    if caso["clave"] == "marketplace" and clave_verificacion:
+        try:
+            cifrador = Fernet(clave_verificacion)
+        except ValueError:
+            raise RuntimeError("MARKETPLACE_VERIFICATION_KEY debe ser una clave Fernet válida.") from None
+        if len(token_worker) < 32:
+            raise RuntimeError("Configura un WORKER_TOKEN aleatorio de al menos 32 caracteres.")
     url_externa = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or caso["api_externa"]["url_simulador"]
     return {
-        "SECRET_KEY": os.environ.get("SECRET_KEY", "plantilla-secreta"),
+        "SECRET_KEY": secreto,
+        "APP_ALLOWED_ORIGINS": origenes,
         "SESSION_COOKIE_NAME": "sesion",
-        # El frontend revisa la cookie para saber si hay una sesión abierta.
-        "SESSION_COOKIE_HTTPONLY": False,
-        "PERMANENT_SESSION_LIFETIME": timedelta(days=30),
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SAMESITE": "Lax",
+        "SESSION_COOKIE_SECURE": any(origen.startswith("https://") for origen in origenes),
+        "SESSION_REFRESH_EACH_REQUEST": False,
+        "PERMANENT_SESSION_LIFETIME": timedelta(hours=8),
+        "MAX_CONTENT_LENGTH": 32 * 1024,
+        "LOGIN_LIMIT_DB": os.environ.get(
+            "LOGIN_LIMIT_DB", str(Path(gettempdir()) / "marketplace-login.sqlite3")
+        ),
+        "LOGIN_ATTEMPT_LIMIT": 10,
+        "LOGIN_ATTEMPT_WINDOW": 60,
+        "LOGIN_TRUSTED_PROXY": os.environ.get("LOGIN_TRUSTED_PROXY", ""),
         "CASO": caso,
         "DB": parametros_db(),
-        "WORKER_TOKEN": os.environ.get("WORKER_TOKEN", "worker-token"),
+        "WORKER_TOKEN": token_worker,
+        "VERIFICACION_CIFRADOR": cifrador,
         "SMTP_HOST": os.environ.get("SMTP_HOST", "mailpit"),
         "SMTP_PORT": int(os.environ.get("SMTP_PORT", "1025")),
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),

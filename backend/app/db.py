@@ -51,3 +51,7 @@ def actualizar(sql: str, parametros: tuple = ()) -> int:
 
 def confirmar():
     conexion().commit()
+
+
+def revertir():
+    conexion().rollback()

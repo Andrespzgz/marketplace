@@ -35,7 +35,7 @@ Navegador ──► localhost:8080 ── web (nginx + SPA Vue) ──/api──
 | Base de datos | Registro, ingreso, directorio con búsqueda, consulta y edición del perfil | `backend/app/rutas_auth.py`, `rutas_generales.py` |
 | API externa | Consulta al simulador desde el panel | `backend/app/rutas_generales.py`, `api_externa.py` |
 | Correo | Correo de confirmación de registro | `backend/app/correo.py` |
-| C++ | Robot que lista las cuentas pendientes de aprobación | `worker/src/robot.cpp`, `backend/app/rutas_internas.py` |
+| C++ | Robot que aprueba solicitudes elegibles y procesa correos pendientes en Marketplace | `worker/src/robot.cpp`, `backend/app/rutas_internas.py` |
 | Vue | Navegación, formularios, directorio, panel | `frontend/src/` |
 
 ## Requisitos
@@ -99,7 +99,7 @@ scripts/                empaquetar.py
 
 ## Cómo extender la plantilla
 
-**Tablas nuevas.** Cree `database/init/02-modulos.sql` (se ejecutan en orden alfabético). Esos scripts solo corren cuando el volumen de la base de datos se crea, así que después de cambiarlos ejecute `docker compose down -v`.
+**Tablas nuevas.** Agregue los scripts a `database/init/`. MySQL los ejecuta en orden alfabético al crear un volumen. Para actualizar un volumen existente, pruebe primero la aplicación aditiva del script en una copia respaldada.
 
 **Endpoints nuevos.** Cree un archivo `backend/app/rutas_<modulo>.py` con un `Blueprint` y regístrelo en `__init__.py`.
 
@@ -109,10 +109,26 @@ scripts/                empaquetar.py
 
 **Datos semilla.** Agregue en `backend/app/seed.py` los datos que el grupo auditor necesita para probar sus módulos: saldos, agentes, métricas, citas.
 
+### Actualización de credenciales de Marketplace
+
+- **Preparación.** Antes de actualizar un entorno con cuentas, haga un respaldo lógico consistente de MySQL fuera del repositorio y compruebe que se puede restaurar en una instancia aislada. Mantenga el volumen de trabajo.
+- **Actualización.** Configure una `SECRET_KEY` aleatoria de al menos 32 caracteres y los orígenes de la interfaz en `APP_ALLOWED_ORIGINS` si difieren de los puertos locales de nginx y Vite. Actualice el backend y la SPA de forma coordinada. Al rotar la clave de firma, los usuarios tendrán que iniciar sesión de nuevo.
+- **Comprobación.** Verifique el acceso del administrador y las cuatro cuentas semilla con sus contraseñas vigentes. Un ingreso válido de una cuenta activa con MD5 actualiza su hash a scrypt. Un intento incorrecto conserva la fila. Repita el ingreso para comprobar que el acceso sigue funcionando.
+- **Reversión.** Si se revierte la aplicación, mantenga un backend que verifique MD5 y scrypt. Si se necesita restaurar el respaldo, ensáyelo en una instancia aparte y revise qué cambios posteriores habría que recuperar.
+- **Retiro de MD5.** Registre únicamente el número de hashes legados pendientes. Antes de retirar el verificador, acuerde el restablecimiento de las credenciales restantes y compruebe que esas cuentas pueden iniciar sesión con scrypt.
+
+### Auditoría del flujo de aprobación
+
+Para habilitar la verificación en Marketplace, configure en `.env` una clave Fernet aleatoria en `MARKETPLACE_VERIFICATION_KEY`, distinta de `SECRET_KEY`, y un `WORKER_TOKEN` aleatorio de al menos 32 caracteres. Compose comparte el token entre el backend y el robot. Mantenga la clave Fernet mientras haya correos pendientes o agotados para conservar la posibilidad de reenviar la misma credencial.
+
+- **Esquema.** Una base limpia ejecuta `01-esquema-base.sql` y luego `02-modulos.sql`. Para una base existente, siga el procedimiento de respaldo anterior y compruebe en la copia que `02-modulos.sql` conserva las cuentas. Aplique el mismo script al volumen de trabajo antes de habilitar el módulo y arrancar el nuevo `seed`. El script es aditivo e idempotente. Para revertir la aplicación, deshabilite la verificación y preserve las tablas, los créditos y los correos pendientes.
+- **Semilla.** Con la verificación habilitada, `seed` conserva las cinco cuentas de prueba y añade `auditoria-referidor@marketplace.test`, `auditoria-robot@marketplace.test` y `auditoria-manual@marketplace.test`. El referidor está activo. El robot puede aprobar la solicitud automática. La solicitud manual tiene un nombre corto y queda para el administrador, con el referido ya vinculado. Repetir `seed` conserva estados, contraseñas y vínculos.
+- **Comprobación.** Entre como administrador y abra **Aprobaciones** para revisar la solicitud manual. Entre con la cuenta referidora para comprobar el crédito de 5 USD y su código. Revise Mailpit para confirmar la entrega de la credencial. Pruebe el fallo y reenvío en un entorno aislado con datos ficticios.
+
 ## Entrega (fase 1)
 
 1. Diligencie `ENTREGA.md`.
-2. Verifique que la aplicación arranca desde cero: `docker compose down -v && docker compose up --build`.
+2. Verifique que la aplicación arranca desde cero en un proyecto de Compose aislado, con un volumen nuevo y puertos de host distintos de los del entorno de trabajo.
 3. Genere el ZIP: `python scripts/empaquetar.py --grupo grupo03`.
 4. Suba a la plataforma el ZIP (`entregas/*.zip`) y registre la huella SHA-256 que imprime el script.
 
@@ -121,7 +137,7 @@ El script excluye `.env`, `node_modules`, `dist`, `.git` y los compilados.
 ## Problemas comunes
 
 - **El puerto 8080, 8025 o 3306 está ocupado.** Cambie el puerto de la izquierda en la sección `ports` del servicio en `docker-compose.yml`.
-- **Cambié un `.sql` y no se refleja.** Los scripts de `database/init` solo corren al crear el volumen: `docker compose down -v`.
+- **Cambié un `.sql` y no se refleja.** Los scripts de `database/init` solo corren al crear el volumen. Para una base existente, respalde y pruebe el cambio en una copia antes de aplicarlo.
 - **El servicio `seed` falla.** Revise `docker compose logs seed`.
 
 ## Sin Python en la máquina

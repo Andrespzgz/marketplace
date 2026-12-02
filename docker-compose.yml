@@ -58,6 +58,7 @@ services:
     environment:
       DB_HOST: db
       SMTP_HOST: mailpit
+      LOGIN_TRUSTED_PROXY: web
     depends_on:
       db:
         condition: service_healthy

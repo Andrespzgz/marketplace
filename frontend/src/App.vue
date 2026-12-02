@@ -6,12 +6,15 @@ import { api } from "@/api";
 
 const router = useRouter();
 const nombreCaso = ref("Proyecto");
+const verificacion = ref(false);
 const cerrandoSesion = ref(false);
 const errorSalida = ref("");
 
 onMounted(async () => {
   try {
-    nombreCaso.value = (await api("/config")).nombre;
+    const config = await api("/config");
+    nombreCaso.value = config.nombre;
+    verificacion.value = config.verificacion;
   } catch {
     /* El backend aún no responde; se mantiene el nombre genérico. */
   }
@@ -43,6 +46,9 @@ async function salir() {
         </li>
         <li class="nav-item" v-if="sesion.usuario">
           <RouterLink class="nav-link" to="/panel">Panel</RouterLink>
+        </li>
+        <li class="nav-item" v-if="verificacion && sesion.usuario?.rol === 'admin'">
+          <RouterLink class="nav-link" to="/aprobaciones">Aprobaciones</RouterLink>
         </li>
       </ul>
       <div v-if="sesion.usuario" class="d-flex align-items-center gap-3 text-white">

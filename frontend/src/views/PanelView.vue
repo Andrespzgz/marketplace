@@ -8,6 +8,8 @@ const nombre = ref("");
 const mensaje = ref("");
 const resultado = ref(null);
 const error = ref("");
+const referido = ref(null);
+const usd = new Intl.NumberFormat("es-CO", { style: "currency", currency: "USD", currencyDisplay: "code" });
 let urlApiExterna = "";
 let caso = "";
 
@@ -18,6 +20,9 @@ onMounted(async () => {
     const config = await api("/config");
     urlApiExterna = config.api_externa;
     caso = config.caso;
+    if (config.verificacion) {
+      referido.value = await api("/referidos/yo", { metodo: "POST" });
+    }
   } catch (e) {
     error.value = e.message;
   }
@@ -60,6 +65,12 @@ async function probarApiExterna() {
       <button class="btn btn-dark">Guardar</button>
     </form>
     <div v-if="mensaje" class="alert alert-success py-2">{{ mensaje }}</div>
+
+    <section v-if="referido">
+      <h2 class="h5 mt-4">Referidos</h2>
+      <p>Código: <code>{{ referido.codigo }}</code></p>
+      <p>Crédito por referidos: {{ usd.format(referido.centavos_usd / 100) }}</p>
+    </section>
 
     <h2 class="h5 mt-4">API externa</h2>
     <button class="btn btn-outline-dark btn-sm" @click="probarApiExterna">Probar la API externa (simulada)</button>

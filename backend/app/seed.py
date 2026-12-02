@@ -10,6 +10,7 @@ Agregue al final de main() los datos semilla de sus propios módulos
 import os
 import sys
 import time
+from secrets import token_urlsafe
 
 import mysql.connector
 
@@ -27,15 +28,42 @@ def conectar(intentos: int = 30):
     raise SystemExit("[seed] No fue posible conectarse a la base de datos.")
 
 
-def crear_cuenta(cursor, nombre: str, email: str, password: str, rol: str) -> bool:
+def crear_cuenta(cursor, nombre: str, email: str, password: str, rol: str, estado="activo") -> bool:
     cursor.execute("SELECT id FROM cuentas WHERE email = %s", (email.lower(),))
     if cursor.fetchone():
         return False
     cursor.execute(
-        "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, 'activo')",
-        (nombre, email.lower(), generar_hash(password), rol),
+        "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
+        (nombre, email.lower(), generar_hash(password), rol, estado),
     )
     return True
+
+
+def sembrar_verificacion(cursor, password):
+    correo_referidor = "auditoria-referidor@marketplace.test"
+    creadas = int(crear_cuenta(cursor, "Referidor de auditoría", correo_referidor, password, "empresa"))
+    cursor.execute("SELECT id, estado FROM cuentas WHERE email = %s", (correo_referidor,))
+    referidor_id, estado = cursor.fetchone()
+    if estado == "activo":
+        cursor.execute("SELECT codigo FROM codigos_referido WHERE cuenta_id = %s", (referidor_id,))
+        if not cursor.fetchone():
+            cursor.execute(
+                "INSERT INTO codigos_referido (cuenta_id, codigo) VALUES (%s, %s)",
+                (referidor_id, token_urlsafe(16)),
+            )
+
+    creadas += crear_cuenta(
+        cursor, "Caso automático", "auditoria-robot@marketplace.test", password, "desarrollador", "pendiente"
+    )
+    manual = crear_cuenta(
+        cursor, "Li", "auditoria-manual@marketplace.test", password, "empresa", "pendiente"
+    )
+    if manual and estado == "activo":
+        cursor.execute(
+            "INSERT INTO vinculaciones_referido (cuenta_id, referidor_id) VALUES (%s, %s)",
+            (cursor.lastrowid, referidor_id),
+        )
+    return creadas + manual
 
 
 def main() -> int:
@@ -56,7 +84,8 @@ def main() -> int:
         for cuenta in caso.get("cuentas_prueba", []):
             creadas += crear_cuenta(cursor, cuenta["nombre"], cuenta["email"], seed_password, cuenta["rol"])
 
-        # TODO (cada grupo): datos semilla de sus módulos.
+        if caso["clave"] == "marketplace" and os.environ.get("MARKETPLACE_VERIFICATION_KEY", "").strip():
+            creadas += sembrar_verificacion(cursor, seed_password)
 
         conn.commit()
         print(f"[seed] Caso '{caso['clave']}': {creadas} cuenta(s) nueva(s).", flush=True)

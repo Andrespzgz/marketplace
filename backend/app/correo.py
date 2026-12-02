@@ -19,5 +19,5 @@ def enviar(destinatario: str, asunto: str, cuerpo: str) -> bool:
             smtp.send_message(mensaje)
         return True
     except (OSError, smtplib.SMTPException):
-        log.exception("No se pudo enviar el correo '%s'", asunto)
+        log.warning("No se pudo enviar el correo '%s'", asunto)
         return False

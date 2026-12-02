@@ -1,42 +1,36 @@
 """Registro, inicio y cierre de sesión."""
 
-import re
-
 from flask import Blueprint, abort, current_app, jsonify, request, session
 from mysql.connector import Error as ErrorMySQL
 from mysql.connector import IntegrityError, errorcode
+from werkzeug.exceptions import TooManyRequests
 
-from . import correo
+from . import correo, limite_login, verificacion
 from .contrasenas import ResultadoVerificacion, generar_hash, verificar_contrasena
-from .db import actualizar, confirmar, consultar, ejecutar
+from .db import actualizar, confirmar, consultar, ejecutar, revertir
 from .seguridad import login_requerido, perfil_publico, usuario_actual
+from .validacion_cuentas import correo_valido
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
-_ATOMO_EMAIL = r"[a-z0-9!#$%&'*+/=?^_{}\x60|~-]+"
-_LOCAL_EMAIL = re.compile(rf"{_ATOMO_EMAIL}(?:\.{_ATOMO_EMAIL})*")
-_ETIQUETA_DOMINIO = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-_DOMINIO_EMAIL = re.compile(rf"{_ETIQUETA_DOMINIO}(?:\.{_ETIQUETA_DOMINIO})+")
-
-
 def _datos() -> dict:
-    return request.get_json(silent=True) or request.form.to_dict()
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        abort(400, description="Se esperaba un objeto JSON.")
+    return datos
 
 
-def _correo_valido(email: str) -> bool:
-    local, separador, dominio = email.partition("@")
-    return (
-        len(email) <= 254
-        and len(local) <= 64
-        and bool(separador and _LOCAL_EMAIL.fullmatch(local) and _DOMINIO_EMAIL.fullmatch(dominio))
-    )
+@bp.after_request
+def evitar_cache(respuesta):
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
 
 
 @bp.post("/registro")
 def registro():
-    datos = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    datos = _datos()
     campos = ("nombre", "email", "password", "rol")
-    if not isinstance(datos, dict) or any(not isinstance(datos.get(campo), str) for campo in campos):
+    if any(not isinstance(datos.get(campo), str) for campo in campos):
         abort(400, description="Nombre, correo, contraseña y rol deben enviarse como texto.")
 
     nombre = datos["nombre"].strip()
@@ -49,7 +43,7 @@ def registro():
         abort(400, description="El rol no está disponible para el registro público.")
     if not 1 <= len(nombre) <= 120:
         abort(400, description="El nombre debe tener entre 1 y 120 caracteres.")
-    if not _correo_valido(email):
+    if not correo_valido(email):
         abort(400, description="El correo no tiene un formato válido.")
     if not 6 <= len(password) <= 256:
         abort(400, description="La contraseña debe tener entre 6 y 256 caracteres.")
@@ -66,15 +60,23 @@ def registro():
     estado = "pendiente" if requiere_aprobacion else "activo"
     password_hash = generar_hash(password)
     try:
-        ejecutar(
+        codigo = datos.get("codigo_referido", "")
+        referidor = verificacion.buscar_referidor(codigo) if codigo != "" else None
+        nueva_id = ejecutar(
             "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
             (nombre, email, password_hash, rol, estado),
         )
+        if referidor is not None:
+            ejecutar(
+                "INSERT INTO vinculaciones_referido (cuenta_id, referidor_id) VALUES (%s, %s)",
+                (nueva_id, referidor),
+            )
+        confirmar()
     except IntegrityError as error:
+        revertir()
         if error.errno != errorcode.ER_DUP_ENTRY:
             raise
         return jsonify(error="El correo ya está registrado."), 409
-    confirmar()
 
     texto = (
         "Su cuenta fue creada y quedó pendiente de aprobación."
@@ -102,6 +104,19 @@ def _migrar_hash(cuenta: dict, password: str) -> bool:
 
 @bp.post("/ingresar")
 def ingresar():
+    config = current_app.config
+    ip = limite_login.ip_cliente(
+        request.remote_addr, request.headers.get("X-Real-IP"), config["LOGIN_TRUSTED_PROXY"]
+    )
+    espera = limite_login.registrar_intento(
+        config["LOGIN_LIMIT_DB"], ip, config["LOGIN_ATTEMPT_LIMIT"], config["LOGIN_ATTEMPT_WINDOW"]
+    )
+    if espera:
+        raise TooManyRequests(
+            description="Demasiados intentos de inicio de sesión. Intenta más tarde.",
+            retry_after=espera,
+        )
+
     datos = _datos()
     email = str(datos.get("email", "")).strip().lower()
     password = str(datos.get("password", ""))
@@ -136,12 +151,13 @@ def ingresar():
         if vigente is ResultadoVerificacion.VALIDA_LEGADA:
             abort(503, description="No se pudo completar el inicio de sesión.")
 
+    session.clear()
     session.permanent = True
     session["id_cuenta"] = cuenta["id"]
     return jsonify(usuario=perfil_publico(cuenta))
 
 
-@bp.route("/salir", methods=["GET", "POST"])
+@bp.post("/salir")
 def salir():
     session.clear()
     return jsonify(mensaje="Sesión cerrada.")

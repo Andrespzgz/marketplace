@@ -8,7 +8,7 @@ Permitir el registro y la autenticación en Marketplace, proteger los perfiles y
 
 ### Requirement: Registro público de cuentas pendientes
 
-Marketplace MUST exigir nombre, correo, contraseña y tipo de cuenta. Solo los roles desarrollador y empresa SHALL estar disponibles para el registro público. Las cuentas creadas por registro público SHALL quedar en estado `pendiente` y solo podrán activarse tras la aprobación de un administrador.
+Marketplace MUST exigir nombre, correo, contraseña y tipo de cuenta. Solo los roles desarrollador y empresa SHALL estar disponibles para el registro público. Las cuentas creadas por registro público SHALL quedar en estado `pendiente` hasta que las apruebe un administrador o el robot que simula esa función.
 
 #### Scenario: Alta válida de cada rol público
 
@@ -46,7 +46,7 @@ Marketplace MUST iniciar sesión solo tras verificar las credenciales de una cue
 
 #### Scenario: Cuenta nueva sin aprobación
 
-- **WHEN** una cuenta creada por registro público intenta iniciar sesión con credenciales válidas antes de recibir la aprobación de un administrador
+- **WHEN** una cuenta creada por registro público intenta iniciar sesión con credenciales válidas antes de recibir la aprobación por un canal autorizado
 - **THEN** la API devuelve 403, la cuenta permanece en estado `pendiente` y no se emite una sesión nueva.
 
 ### Requirement: Cierre de la sesión del navegador

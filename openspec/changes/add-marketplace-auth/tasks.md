@@ -9,8 +9,8 @@
 ## 2. Inicio, cierre y protección de sesión
 
 - [x] 2.1 Parametrizar la búsqueda por correo, verificar credenciales y actualizar el hash legado de forma condicionada. Verificar que solo ingresan cuentas activas, que una cuenta pendiente con credenciales válidas recibe 403 y conserva su estado sin obtener sesión, que un intento inválido deja intacto el registro y que la migración conserva la identidad y permite un segundo ingreso.
-- [ ] 2.2 Configurar el secreto, la cookie y el cierre por POST. Validar el origen de las escrituras de autenticación y perfil y acotar CORS. Verificar los atributos de la cookie, el rechazo del cierre por GET o por POST sin protección válida y el 401 posterior a un cierre válido.
-- [ ] 2.3 Limitar el cuerpo de las peticiones y los intentos de ingreso, y dejar las trazas internas en los logs. Verificar el límite en Gunicorn y comprobar que los errores públicos omiten trazas y credenciales.
+- [x] 2.2 Configurar el secreto, la cookie y el cierre por POST. Validar el origen de las escrituras de autenticación y perfil y acotar CORS. Verificar los atributos de la cookie, el rechazo del cierre por GET o por POST sin protección válida y el 401 posterior a un cierre válido.
+- [x] 2.3 Limitar el cuerpo de las peticiones y los intentos de ingreso, y dejar las trazas internas en los logs. Verificar el límite en Gunicorn y comprobar que los errores públicos omiten trazas y credenciales.
 
 ## 3. Autorización y perfil
 
@@ -21,5 +21,5 @@
 ## 4. Integración web y verificación de despliegue
 
 - [x] 4.1 Recuperar la sesión de Vue mediante `/api/auth/yo`, borrar el objeto legado de `localStorage` y mostrar nombres y errores como texto. Verificar la recarga del panel, el acceso sin sesión y la interfaz ante éxito o fallo del cierre.
-- [ ] 4.2 Validar los flujos desde Vue vía nginx y el proxy de Vite. Comprobar que el inicio, el acceso al perfil y el cierre funcionan con las cookies y los controles de origen.
-- [ ] 4.3 Validar una instalación limpia y una actualización sobre un volumen de prueba existente. Comprobar el acceso del administrador y las cuatro cuentas semilla, la conservación de registros y el cambio de hash solo tras un ingreso válido. Documentar el procedimiento de respaldo, reversión compatible y retiro de MD5.
+- [x] 4.2 Validar los flujos desde Vue vía nginx y el proxy de Vite. Comprobar que el inicio, el acceso al perfil y el cierre funcionan con las cookies y los controles de origen.
+- [x] 4.3 Validar una instalación limpia y una actualización sobre un volumen de prueba existente. Comprobar el acceso del administrador y las cuatro cuentas semilla, la conservación de registros y el cambio de hash solo tras un ingreso válido. Documentar el procedimiento de respaldo, reversión compatible y retiro de MD5.

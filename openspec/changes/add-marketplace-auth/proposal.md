@@ -6,7 +6,7 @@ La plantilla de Marketplace ya ofrece registro y sesiones, pero los permisos de 
 
 ## What Changes
 
-- **Requisito del enunciado.** El registro público solicita nombre, correo, contraseña y tipo de cuenta. Solo admite desarrolladores y empresas. Las cuentas nuevas quedan pendientes y solo pueden activarse tras la aprobación de un administrador.
+- **Requisito del enunciado.** El registro público solicita nombre, correo, contraseña y tipo de cuenta. Solo admite desarrolladores y empresas. Las cuentas nuevas quedan pendientes hasta que las apruebe un administrador o el robot que simula esa función.
 - **Alcance acordado.** Asegurar el inicio y cierre de sesión, aplicar los permisos en el servidor y limitar el acceso al perfil propio.
 - **Propuesta técnica pendiente de ratificación.** Usar hashes adaptativos para altas y datos semilla nuevos. Actualizar los hashes legados de cuentas activas al primer inicio válido, conservando sus credenciales.
 - **BREAKING — Propuesta técnica pendiente de ratificación.** Limitar el cierre de sesión a POST, exponer solo los campos públicos de identidad y perfil y limitar las rutas genéricas de perfil a su titular, incluido el administrador, con edición solo del nombre.

@@ -1,7 +1,7 @@
 """Rutas de soporte y ejemplos: salud, configuración, directorio, perfil y API externa."""
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from . import api_externa
+from . import api_externa, verificacion
 from .db import actualizar, confirmar, consultar
 from .seguridad import consultar_cuenta_activa, login_requerido, usuario_actual
 
@@ -22,6 +22,7 @@ def config_publica():
         nombre=caso["nombre"],
         roles=caso["roles"],
         api_externa=current_app.config["EXTERNAL_API_BASE_URL"],
+        verificacion=verificacion.habilitada(),
     )
 
 
