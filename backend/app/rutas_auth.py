@@ -1,7 +1,10 @@
 """Registro, inicio y cierre de sesión."""
 
+import re
+
 from flask import Blueprint, abort, current_app, jsonify, request, session
 from mysql.connector import Error as ErrorMySQL
+from mysql.connector import IntegrityError, errorcode
 
 from . import correo
 from .contrasenas import ResultadoVerificacion, generar_hash, verificar_contrasena
@@ -10,33 +13,67 @@ from .seguridad import login_requerido, usuario_actual
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
+_ATOMO_EMAIL = r"[a-z0-9!#$%&'*+/=?^_{}\x60|~-]+"
+_LOCAL_EMAIL = re.compile(rf"{_ATOMO_EMAIL}(?:\.{_ATOMO_EMAIL})*")
+_ETIQUETA_DOMINIO = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_DOMINIO_EMAIL = re.compile(rf"{_ETIQUETA_DOMINIO}(?:\.{_ETIQUETA_DOMINIO})+")
+
 
 def _datos() -> dict:
     return request.get_json(silent=True) or request.form.to_dict()
 
 
+def _correo_valido(email: str) -> bool:
+    local, separador, dominio = email.partition("@")
+    return (
+        len(email) <= 254
+        and len(local) <= 64
+        and bool(separador and _LOCAL_EMAIL.fullmatch(local) and _DOMINIO_EMAIL.fullmatch(dominio))
+    )
+
+
 @bp.post("/registro")
 def registro():
-    datos = _datos()
-    nombre = str(datos.get("nombre", "")).strip()
-    email = str(datos.get("email", "")).strip().lower()
-    password = str(datos.get("password", ""))
-    rol = datos.get("rol", "")
+    datos = request.get_json(silent=True) if request.is_json else request.form.to_dict()
+    campos = ("nombre", "email", "password", "rol")
+    if not isinstance(datos, dict) or any(not isinstance(datos.get(campo), str) for campo in campos):
+        abort(400, description="Nombre, correo, contraseña y rol deben enviarse como texto.")
 
-    if not nombre or not email or "@" not in email:
-        abort(400, description="Nombre y correo son obligatorios.")
-    if len(password) < 6:
-        abort(400, description="La contraseña debe tener al menos 6 caracteres.")
+    nombre = datos["nombre"].strip()
+    email = datos["email"].strip().lower()
+    password = datos["password"]
+    rol = datos["rol"]
+    caso = current_app.config["CASO"]
+    configuracion_rol = caso["roles"].get(rol, {})
+    if not configuracion_rol.get("registro_publico"):
+        abort(400, description="El rol no está disponible para el registro público.")
+    if not 1 <= len(nombre) <= 120:
+        abort(400, description="El nombre debe tener entre 1 y 120 caracteres.")
+    if not _correo_valido(email):
+        abort(400, description="El correo no tiene un formato válido.")
+    if not 6 <= len(password) <= 256:
+        abort(400, description="La contraseña debe tener entre 6 y 256 caracteres.")
+    try:
+        nombre.encode("utf-8")
+        password.encode("utf-8")
+    except UnicodeEncodeError:
+        abort(400, description="El nombre y la contraseña deben ser texto Unicode válido.")
 
     if consultar("SELECT id FROM cuentas WHERE email = %s", (email,), uno=True):
         return jsonify(error="El correo ya está registrado."), 409
 
-    roles = current_app.config["CASO"]["roles"]
-    estado = "pendiente" if roles.get(rol, {}).get("requiere_aprobacion") else "activo"
-    ejecutar(
-        "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
-        (nombre, email, generar_hash(password), rol, estado),
-    )
+    requiere_aprobacion = caso["clave"] == "marketplace" or configuracion_rol.get("requiere_aprobacion")
+    estado = "pendiente" if requiere_aprobacion else "activo"
+    password_hash = generar_hash(password)
+    try:
+        ejecutar(
+            "INSERT INTO cuentas (nombre, email, password_hash, rol, estado) VALUES (%s, %s, %s, %s, %s)",
+            (nombre, email, password_hash, rol, estado),
+        )
+    except IntegrityError as error:
+        if error.errno != errorcode.ER_DUP_ENTRY:
+            raise
+        return jsonify(error="El correo ya está registrado."), 409
     confirmar()
 
     texto = (
