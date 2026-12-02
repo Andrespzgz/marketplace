@@ -6,6 +6,8 @@ import { api } from "@/api";
 
 const router = useRouter();
 const nombreCaso = ref("Proyecto");
+const cerrandoSesion = ref(false);
+const errorSalida = ref("");
 
 onMounted(async () => {
   try {
@@ -16,8 +18,18 @@ onMounted(async () => {
 });
 
 async function salir() {
-  await sesion.salir();
-  router.push({ name: "inicio" });
+  if (cerrandoSesion.value) return;
+  cerrandoSesion.value = true;
+  errorSalida.value = "";
+  try {
+    await sesion.salir();
+  } catch {
+    errorSalida.value = "No se pudo confirmar el cierre de sesión. Intenta de nuevo.";
+    return;
+  } finally {
+    cerrandoSesion.value = false;
+  }
+  await router.push({ name: "inicio" });
 }
 </script>
 
@@ -34,8 +46,8 @@ async function salir() {
         </li>
       </ul>
       <div v-if="sesion.usuario" class="d-flex align-items-center gap-3 text-white">
-        <span v-html="`${sesion.usuario.nombre} (${sesion.usuario.rol})`"></span>
-        <button class="btn btn-outline-light btn-sm" @click="salir">Salir</button>
+        <span>{{ sesion.usuario.nombre }} ({{ sesion.usuario.rol }})</span>
+        <button class="btn btn-outline-light btn-sm" :disabled="cerrandoSesion" @click="salir">Salir</button>
       </div>
       <div v-else class="d-flex gap-2">
         <RouterLink class="btn btn-outline-light btn-sm" to="/ingresar">Ingresar</RouterLink>
@@ -44,6 +56,9 @@ async function salir() {
     </div>
   </nav>
   <main class="container">
+    <div v-if="errorSalida || sesion.errorRecuperacion" class="alert alert-danger" role="alert">
+      {{ errorSalida || sesion.errorRecuperacion }}
+    </div>
     <RouterView />
   </main>
 </template>

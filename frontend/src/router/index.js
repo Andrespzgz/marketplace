@@ -19,9 +19,10 @@ const router = createRouter({
   ],
 });
 
-router.beforeEach((destino) => {
+router.beforeEach(async (destino) => {
+  await sesion.restaurar({ forzar: destino.meta.requiereSesion === true });
   if (!destino.meta.requiereSesion) return true;
-  if (!sesion.activa()) return { name: "ingresar" };
+  if (!sesion.usuario) return { name: "ingresar" };
   if (destino.meta.roles && !destino.meta.roles.includes(sesion.usuario.rol)) return { name: "inicio" };
   return true;
 });

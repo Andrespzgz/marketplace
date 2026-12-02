@@ -20,6 +20,6 @@
 
 ## 4. Integración web y verificación de despliegue
 
-- [ ] 4.1 Recuperar la sesión de Vue mediante `/api/auth/yo`, borrar el objeto legado de `localStorage` y mostrar nombres y errores como texto. Verificar la recarga del panel, el acceso sin sesión y la interfaz ante éxito o fallo del cierre.
+- [x] 4.1 Recuperar la sesión de Vue mediante `/api/auth/yo`, borrar el objeto legado de `localStorage` y mostrar nombres y errores como texto. Verificar la recarga del panel, el acceso sin sesión y la interfaz ante éxito o fallo del cierre.
 - [ ] 4.2 Validar los flujos desde Vue vía nginx y el proxy de Vite. Comprobar que el inicio, el acceso al perfil y el cierre funcionan con las cookies y los controles de origen.
 - [ ] 4.3 Validar una instalación limpia y una actualización sobre un volumen de prueba existente. Comprobar el acceso del administrador y las cuatro cuentas semilla, la conservación de registros y el cambio de hash solo tras un ingreso válido. Documentar el procedimiento de respaldo, reversión compatible y retiro de MD5.
