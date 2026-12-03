@@ -7,7 +7,7 @@ from hmac import compare_digest
 
 from flask import Blueprint, Response, abort, current_app, jsonify, request
 
-from . import correos_verificacion, ejecuciones, verificacion
+from . import correos_verificacion, ejecuciones, programaciones, verificacion
 from .db import consultar
 
 bp = Blueprint("interno", __name__, url_prefix="/api/internal")
@@ -58,3 +58,10 @@ def recuperar_ejecuciones():
     if current_app.config["CASO"]["clave"] != "marketplace":
         abort(404)
     return jsonify(recuperadas=ejecuciones.recuperar_vencidas())
+
+
+@bp.post("/programaciones/despachar")
+def despachar_programaciones():
+    if current_app.config["CASO"]["clave"] != "marketplace":
+        return jsonify(resultado="no_aplica")
+    return jsonify(programaciones.despachar_siguiente())

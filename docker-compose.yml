@@ -82,7 +82,21 @@ services:
     environment:
       BACKEND_URL: http://backend:8000
       WORKER_TOKEN: ${WORKER_TOKEN}
+      WORKER_MODE: aprobaciones
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-60}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dispatcher:
+    # Despacha programaciones de Marketplace cada segundo; no ejecuta aprobaciones.
+    build: ./worker
+    environment:
+      BACKEND_URL: http://backend:8000
+      WORKER_TOKEN: ${WORKER_TOKEN}
+      WORKER_MODE: despacho
+      WORKER_INTERVAL_SECONDS: 1
     depends_on:
       backend:
         condition: service_healthy

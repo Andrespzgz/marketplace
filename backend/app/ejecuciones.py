@@ -6,6 +6,7 @@ from hashlib import sha256
 from flask import abort
 from werkzeug.exceptions import HTTPException
 
+from . import proveedor_ejecuciones
 from .db import actualizar, confirmar, consultar, ejecutar, revertir
 
 RESERVA_SEGUNDOS = 60
@@ -83,6 +84,10 @@ def _saldo(cuenta_id):
         (cuenta_id,), uno=True,
     )
     return int(ingreso["total"]) - int(gasto["total"])
+
+
+def saldo_disponible(cuenta_id):
+    return _saldo(cuenta_id)
 
 
 def _leer(cuenta_id, ejecucion_id):
@@ -195,6 +200,25 @@ def cerrar_ejecucion(cuenta_id, ejecucion_id, *, resultado=None, resumen=None, m
     except Exception:
         revertir()
         raise
+
+
+def ejecutar_invocacion(cuenta_id, agente_id, clave, datos, *, precio_confirmado=None):
+    mensaje, huella = validar_invocacion(agente_id, clave, datos)
+    fila, nueva = admitir(
+        cuenta_id, agente_id, clave, huella, proveedor_ejecuciones.resolver_modelo,
+        precio_confirmado=precio_confirmado,
+    )
+    if nueva:
+        fila = ver_ejecucion(cuenta_id, fila["id"])
+        if fila["estado"] == "pendiente":
+            try:
+                resultado = proveedor_ejecuciones.invocar(fila["proveedor"], fila["modelo_efectivo"], mensaje)
+            except proveedor_ejecuciones.FalloProveedor as error:
+                fila = cerrar_ejecucion(cuenta_id, fila["id"], motivo_fallo=str(error))
+            else:
+                resumen = resultado.replace(mensaje, "[entrada omitida]")[:280]
+                fila = cerrar_ejecucion(cuenta_id, fila["id"], resultado=resultado, resumen=resumen)
+    return fila
 
 
 def ver_ejecucion(cuenta_id, ejecucion_id):

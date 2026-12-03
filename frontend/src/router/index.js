@@ -11,6 +11,7 @@ import MisAgentesView from "@/views/MisAgentesView.vue";
 import RevisionAgentesView from "@/views/RevisionAgentesView.vue";
 import EjecutarAgenteView from "@/views/EjecutarAgenteView.vue";
 import MisEjecucionesView from "@/views/MisEjecucionesView.vue";
+import ProgramacionesView from "@/views/ProgramacionesView.vue";
 import ActividadAgenteView from "@/views/ActividadAgenteView.vue";
 import { rolesConsumidores } from "@/ejecuciones";
 
@@ -25,6 +26,8 @@ const router = createRouter({
     { path: "/catalogo/:id/ejecutar", name: "ejecutar-agente", component: EjecutarAgenteView,
       props: true, meta: { requiereSesion: true, roles: rolesConsumidores } },
     { path: "/mis-ejecuciones", name: "mis-ejecuciones", component: MisEjecucionesView,
+      meta: { requiereSesion: true, roles: rolesConsumidores } },
+    { path: "/programaciones", name: "programaciones", component: ProgramacionesView,
       meta: { requiereSesion: true, roles: rolesConsumidores } },
     { path: "/mis-agentes", name: "mis-agentes", component: MisAgentesView, meta: { requiereSesion: true, roles: ["desarrollador"] } },
     { path: "/mis-agentes/:id/actividad", name: "actividad-agente", component: ActividadAgenteView,

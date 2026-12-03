@@ -40,10 +40,12 @@ static std::string solicitar(const std::string& url, const std::string& token,
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
     }
 
-    if (curl_easy_perform(curl) == CURLE_OK) {
+    CURLcode resultado = curl_easy_perform(curl);
+    if (resultado == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, codigo);
     } else {
         *codigo = 0;
+        std::cerr << "[robot] Error de transporte: " << curl_easy_strerror(resultado) << std::endl;
     }
     curl_slist_free_all(encabezados);
     curl_easy_cleanup(curl);
@@ -83,6 +85,18 @@ static void ejecutar_ciclo(const std::string& backend, const std::string& token)
     std::cout << "[robot] Ciclo terminado." << std::endl;
 }
 
+static void ejecutar_despacho(const std::string& backend, const std::string& token) {
+    long codigo = 0;
+    std::string respuesta = solicitar(
+        backend + "/api/internal/programaciones/despachar", token, &codigo, true);
+    if (codigo != 200) {
+        std::cout << "[despachador] El backend respondió " << codigo << std::endl;
+    } else if (respuesta.find("sin_pendientes") == std::string::npos
+               && respuesta.find("no_aplica") == std::string::npos) {
+        std::cout << "[despachador] " << respuesta << std::endl;
+    }
+}
+
 int main() {
     signal(SIGTERM, manejar_senal);
     signal(SIGINT, manejar_senal);
@@ -90,23 +104,31 @@ int main() {
     const char* backend = getenv("BACKEND_URL");
     const char* token = getenv("WORKER_TOKEN");
     const char* intervalo_txt = getenv("WORKER_INTERVAL_SECONDS");
+    const char* modo_txt = getenv("WORKER_MODE");
     std::string url_backend = backend ? backend : "http://backend:8000";
     std::string token_worker = token ? token : "worker-token";
+    std::string modo = modo_txt ? modo_txt : "aprobaciones";
     int intervalo = intervalo_txt ? atoi(intervalo_txt) : 60;
     if (intervalo < 1) intervalo = 60;
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
-    std::cout << "[robot] Iniciado. Intervalo: " << intervalo << " s" << std::endl;
+    std::cout << "[" << (modo == "despacho" ? "despachador" : "robot")
+              << "] Iniciado. Intervalo: " << intervalo << " s" << std::endl;
 
     while (!detener) {
         const auto siguiente = std::chrono::steady_clock::now() + std::chrono::seconds(intervalo);
-        ejecutar_ciclo(url_backend, token_worker);
+        if (modo == "despacho") {
+            ejecutar_despacho(url_backend, token_worker);
+        } else {
+            ejecutar_ciclo(url_backend, token_worker);
+        }
         while (!detener && std::chrono::steady_clock::now() < siguiente) {
             usleep(200000);
         }
     }
 
     curl_global_cleanup();
-    std::cout << "[robot] Detenido." << std::endl;
+    std::cout << "[" << (modo == "despacho" ? "despachador" : "robot")
+              << "] Detenido." << std::endl;
     return 0;
 }

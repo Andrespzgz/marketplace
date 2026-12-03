@@ -5,6 +5,7 @@ Punto de partida común para los dos casos del curso: **HealthSync** y **AI Agen
 - Enunciados y punto de partida de cada caso: [`casos/healthsync`](casos/healthsync/README.md) y [`casos/marketplace`](casos/marketplace/README.md).
 - Si recibió el ZIP de **Marketplace**, empiece por el [Inicio rápido](#inicio-rápido). Consulte [`GUIA_AUDITOR.md`](GUIA_AUDITOR.md) para la verificación del ZIP y las reglas de la actividad.
 - Para probar el flujo de referidos y gastar el crédito en una ejecución, siga la [`GUIA_CREDITOS_REFERIDOS.md`](GUIA_CREDITOS_REFERIDOS.md).
+- Para programar, despachar y probar ejecuciones de agentes, siga la [guía de ejecuciones programadas](casos/marketplace/GUIA_EJECUCIONES_PROGRAMADAS.md).
 
 **Todas las piezas del stack deben conservarse en su proyecto**: frontend Vue servido por nginx, backend Flask, MySQL, robot en C++, correo y consumo de la API externa. Puede modificar, reemplazar o extender los ejemplos, pero no eliminar una pieza.
 
@@ -16,7 +17,8 @@ Navegador ──► localhost:8080 ── web (nginx + SPA Vue) ──/api──
                                                                  db   mailpit  mock-api
                                                               (MySQL)  (correo) (API externa simulada)
                                                                   ▲
-                                               worker (robot C++) ┘ vía /api/internal
+                         worker (aprobaciones/correos) ───────────┤
+                         dispatcher (programaciones, cada 1 s) ──┘ vía /api/internal
 ```
 
 | Servicio | Tecnología | Función |
@@ -25,7 +27,8 @@ Navegador ──► localhost:8080 ── web (nginx + SPA Vue) ──/api──
 | `backend` | Python 3.13, Flask 3.1, gunicorn | API REST con la lógica de negocio. |
 | `seed` | (misma imagen del backend) | Se ejecuta una vez al arrancar y crea el administrador y las cuentas de prueba. |
 | `db` | MySQL 8.4 LTS | Base de datos. |
-| `worker` | C++17 + libcurl | Robot periódico. Consulta `/api/internal/*` del backend. |
+| `worker` | C++17 + libcurl | Robot periódico de aprobaciones y correos. Consulta `/api/internal/*`. |
+| `dispatcher` | C++17 + libcurl | Despacha programaciones de Marketplace cada segundo mediante un endpoint interno autenticado. |
 | `mailpit` | Mailpit | Captura todos los correos que envía la aplicación. No envía nada a Internet. |
 | `mock-api` | Flask | Simula OpenRouter (marketplace) y datos de wearables tipo Open mHealth (HealthSync). No forma parte de su aplicación: representa un servicio de terceros. |
 
@@ -108,13 +111,13 @@ scripts/                empaquetar.py
 
 ### Inicialización del catálogo de Marketplace
 
-La entrega se inicia con una base nueva: Docker Compose ejecuta los scripts de `database/init/` en orden al crear el volumen. `03-catalogo-agentes.sql` crea la tabla del catálogo después del esquema de cuentas. El procedimiento de inicio rápido construye los servicios y crea el volumen; no requiere ejecutar una migración manual para una instalación nueva. La actualización de bases existentes está fuera del alcance de esta entrega.
+La entrega se inicia con una base nueva: Docker Compose ejecuta los scripts de `database/init/` en orden al crear el volumen. `03-catalogo-agentes.sql` crea la tabla del catálogo después del esquema de cuentas. El procedimiento de inicio rápido construye los servicios y crea el volumen; no requiere ejecutar una migración manual para una instalación nueva. Para cambios posteriores de esquema, consulte la guía del módulo y haga un respaldo antes de actualizar una base existente.
 
 **Tablas nuevas.** Agregue los scripts a `database/init/`. MySQL los ejecuta en orden alfabético al crear un volumen. Para actualizar un volumen existente, pruebe primero la aplicación aditiva del script en una copia respaldada.
 
 **Endpoints nuevos.** Cree un archivo `backend/app/rutas_<modulo>.py` con un `Blueprint` y regístrelo en `__init__.py`.
 
-**Robots.** Agregue endpoints en `rutas_internas.py` y llámelos desde `ejecutar_ciclo()` en `worker/src/robot.cpp`. Si necesita robots con intervalos distintos (cada minuto y cada segundo), duplique el servicio `worker` en `docker-compose.yml` con otro `WORKER_INTERVAL_SECONDS`.
+**Robots.** Agregue endpoints en `rutas_internas.py` y llámelos desde el modo apropiado en `worker/src/robot.cpp`. Si necesita intervalos o responsabilidades distintas, separe el servicio en Compose y configure `WORKER_MODE` y `WORKER_INTERVAL_SECONDS`.
 
 **Vistas.** Agregue componentes en `frontend/src/views/` y rutas en `frontend/src/router/index.js`. Para desarrollar el frontend con recarga en caliente, levante el resto con Docker y ejecute `npm install` y `npm run dev` dentro de `frontend/` (abre en `http://127.0.0.1:5173`).
 
@@ -162,6 +165,12 @@ MARKETPLACE_OPENROUTER_MODELOS='{"simulado/eco-1":"proveedor/modelo"}'
 ```
 
 Sustituya `proveedor/modelo` por un identificador válido en OpenRouter. Un agente sin correspondencia se rechaza antes de iniciar la ejecución. La revisión administrativa sigue usando el simulador de la configuración original. Para una base ya creada, aplique primero `database/init/04-ejecuciones-agentes.sql` en una copia respaldada y verifique la actualización antes de habilitar la función.
+
+### Ejecuciones programadas
+
+Desarrolladores y empresas activos pueden programar agentes aprobados desde **Programaciones**. Se admiten frecuencias horarias o diarias en UTC y planes condicionales que se disparan una vez cuando el saldo supera estrictamente el umbral y cubre el precio vigente. Las recurrencias se pausan si el saldo no alcanza; luego de agregar crédito se pueden reanudar. Las ejecuciones usan el saldo, historial y cobro normales. El servicio C++ independiente `dispatcher` consulta al backend cada segundo.
+
+En un volumen MySQL existente, aplica `database/init/05-programaciones-agentes.sql` después de un respaldo. La guía de [ejecuciones programadas](casos/marketplace/GUIA_EJECUCIONES_PROGRAMADAS.md) explica la instalación, la prueba rápida condicional y cómo verificar una recurrencia sin esperar el intervalo.
 
 ## Entrega (fase 1)
 

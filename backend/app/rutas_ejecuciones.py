@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
-from . import ejecuciones, proveedor_ejecuciones
+from . import ejecuciones
 from .db import revertir
 from .seguridad import rol_requerido, usuario_actual
 from .seguridad_api import credencial_api_requerida
@@ -74,21 +74,9 @@ def ejecutar_agente_web(agente_id):
 
 def _ejecutar(cuenta_id, agente_id, datos, *, precio_confirmado=None):
     clave = request.headers.get("Idempotency-Key", "")
-    mensaje, huella = ejecuciones.validar_invocacion(agente_id, clave, datos)
-    fila, nueva = ejecuciones.admitir(
-        cuenta_id, agente_id, clave, huella, proveedor_ejecuciones.resolver_modelo,
-        precio_confirmado=precio_confirmado,
+    fila = ejecuciones.ejecutar_invocacion(
+        cuenta_id, agente_id, clave, datos, precio_confirmado=precio_confirmado,
     )
-    if nueva:
-        fila = ejecuciones.ver_ejecucion(cuenta_id, fila["id"])
-        if fila["estado"] == "pendiente":
-            try:
-                resultado = proveedor_ejecuciones.invocar(fila["proveedor"], fila["modelo_efectivo"], mensaje)
-            except proveedor_ejecuciones.FalloProveedor as error:
-                fila = ejecuciones.cerrar_ejecucion(cuenta_id, fila["id"], motivo_fallo=str(error))
-            else:
-                resumen = resultado.replace(mensaje, "[entrada omitida]")[:280]
-                fila = ejecuciones.cerrar_ejecucion(cuenta_id, fila["id"], resultado=resultado, resumen=resumen)
     return jsonify(ejecucion=_publicar(fila, detalle=True)), 202 if fila["estado"] == "pendiente" else 200
 
 
