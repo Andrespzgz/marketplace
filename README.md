@@ -3,7 +3,7 @@
 Punto de partida común para los dos casos del curso: **HealthSync** y **AI Agent Marketplace**. Trae la infraestructura base definida en Docker Compose (web, backend, base de datos, robot en C++, correo de pruebas y simulador de la API externa) y ejemplos de uso de cada pieza del stack. Los módulos de negocio de cada caso los construye el grupo.
 
 - Enunciados y punto de partida de cada caso: [`casos/healthsync`](casos/healthsync/README.md) y [`casos/marketplace`](casos/marketplace/README.md).
-- Si usted es el **grupo auditor** y recibió el ZIP de otro grupo: lea [`GUIA_AUDITOR.md`](GUIA_AUDITOR.md).
+- Si recibió el ZIP de **Marketplace**, empiece por el [Inicio rápido](#inicio-rápido). Consulte [`GUIA_AUDITOR.md`](GUIA_AUDITOR.md) para la verificación del ZIP y las reglas de la actividad.
 
 **Todas las piezas del stack deben conservarse en su proyecto**: frontend Vue servido por nginx, backend Flask, MySQL, robot en C++, correo y consumo de la API externa. Puede modificar, reemplazar o extender los ejemplos, pero no eliminar una pieza.
 
@@ -42,25 +42,31 @@ Navegador ──► localhost:8080 ── web (nginx + SPA Vue) ──/api──
 
 - Docker Desktop (Windows o macOS) o Docker Engine con el complemento Compose v2 (Linux).
 - Unos 4 GB libres en disco (se descargan imágenes base y librerías).
-- Python 3 en la máquina, solo para el script `empaquetar.py`. Si no lo tiene, vea la sección "Sin Python" al final.
+- Python 3 para ejecutar los scripts localmente. También puede ejecutarlos con Docker.
 
 Las imágenes se construyen en la máquina de cada persona, así que deberían funcionar tanto en procesadores Intel/AMD como ARM (Apple Silicon).
 
 ## Inicio rápido
 
+Descomprima el ZIP en una carpeta nueva, inicie Docker Desktop o Docker Engine y abra una terminal en la carpeta que contiene `docker-compose.yml`. El primer arranque requiere internet para descargar las imágenes y dependencias.
+
+El backend exige una clave de sesión de al menos 32 caracteres. El paso de preparación genera localmente esa clave, la del robot y la clave Fernet de Marketplace a partir de `.env.example`. Use este paso para crear el `.env` al que se refiere la guía del auditor.
+
 ```bash
-# 1. Crear el archivo .env (elija su caso editando CASO)
-cp .env.example .env              # Windows PowerShell: Copy-Item .env.example .env
-
-# 2. Construir y levantar todo
+python scripts/preparar_entorno.py --caso marketplace
 docker compose up --build
-
-# 3. Abrir
-#    Aplicación:   http://localhost:8080
-#    Correos:      http://localhost:8025
 ```
 
-La cuenta de administrador y la contraseña de las cuentas de prueba están en `.env`. Los correos de las cuentas de prueba de cada caso están en `casos/<caso>/README.md`.
+Si tiene Docker y no tiene Python instalado, puede ejecutar el primer paso con Docker desde PowerShell, macOS o Linux:
+
+```bash
+docker run --rm -v "${PWD}:/p" -w /p python:3.13-slim python scripts/preparar_entorno.py --caso marketplace
+docker compose up --build
+```
+
+Mantenga abierta la terminal de Compose. Abra [Marketplace](http://localhost:8080), compruebe el [estado del backend](http://localhost:8080/api/salud) y consulte [Mailpit](http://localhost:8025) para ver el correo de prueba. Puede iniciar sesión con `admin@plantilla.test` y `ADMIN_PASSWORD` de su `.env`, o con `dev1@marketplace.test` y `SEED_PASSWORD`. En **Mis agentes** puede enviar un agente a revisión.
+
+Conserve el mismo `.env` durante la auditoría. El script no sobrescribe un archivo existente. Si acaba de copiar la plantilla siguiendo la guía y todavía no configuró el archivo, renombre esa copia antes de ejecutar el script. Para HealthSync, use `--caso healthsync`.
 
 Comandos útiles:
 
