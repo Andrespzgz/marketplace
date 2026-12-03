@@ -4,7 +4,7 @@ import logging
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from . import db, limite_login, rutas_aprobacion, rutas_auth, rutas_catalogo, rutas_generales, rutas_internas
+from . import db, limite_login, rutas_aprobacion, rutas_auth, rutas_catalogo, rutas_ejecuciones, rutas_generales, rutas_internas
 from .config import cargar_configuracion
 
 ESCRITURAS_WEB = {
@@ -19,6 +19,7 @@ ESCRITURAS_WEB = {
     "catalogo.editar",
     "catalogo.decision",
     "catalogo.probar",
+    "ejecuciones.ejecutar_agente_web",
 }
 
 
@@ -34,6 +35,7 @@ def create_app() -> Flask:
     app.register_blueprint(rutas_internas.bp)
     app.register_blueprint(rutas_aprobacion.bp)
     app.register_blueprint(rutas_catalogo.bp)
+    app.register_blueprint(rutas_ejecuciones.bp)
     app.teardown_appcontext(db.cerrar)
 
     @app.before_request

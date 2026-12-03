@@ -6,3 +6,17 @@ timeout = 30
 accesslog = "-"
 errorlog = "-"
 loglevel = "info"
+
+
+def post_worker_init(worker):
+    from mysql.connector import Error
+
+    from app.ejecuciones import recuperar_vencidas
+
+    app = worker.wsgi
+    if app.config["CASO"]["clave"] == "marketplace":
+        with app.app_context():
+            try:
+                recuperar_vencidas()
+            except Error:
+                worker.log.exception("No se pudo recuperar reservas al iniciar.")

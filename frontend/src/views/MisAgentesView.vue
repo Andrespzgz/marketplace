@@ -16,7 +16,12 @@ onMounted(() => cargar().catch(e => { error.value = e.message; }));
 <template>
   <h1>Mis agentes</h1><p v-if="error" class="alert alert-danger">{{ error }}</p><p v-if="mensaje" class="alert alert-success">{{ mensaje }}</p>
   <ul class="list-group mb-4"><li v-for="a in lista" :key="a.id" class="list-group-item d-flex justify-content-between">
-    <span>{{ a.nombre }} — {{ a.estado }}</span><button v-if="a.estado !== 'pendiente'" class="btn btn-outline-dark btn-sm" @click="editar(a)">Editar</button>
+    <span>{{ a.nombre }} — {{ a.estado }}</span>
+    <div class="d-flex gap-2">
+      <RouterLink class="btn btn-outline-dark btn-sm"
+                  :to="{ name: 'actividad-agente', params: { id: a.id } }">Actividad</RouterLink>
+      <button v-if="a.estado !== 'pendiente'" class="btn btn-outline-dark btn-sm" @click="editar(a)">Editar</button>
+    </div>
   </li></ul>
   <h2 class="h4">{{ seleccionado ? 'Editar y enviar a revisión' : 'Publicar agente' }}</h2>
   <form @submit.prevent="guardar" class="mb-4">

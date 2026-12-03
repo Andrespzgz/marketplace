@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { sesion } from "@/sesion";
 import { api } from "@/api";
+import { rolesConsumidores } from "@/ejecuciones";
 
 const router = useRouter();
 const nombreCaso = ref("Proyecto");
@@ -46,6 +47,9 @@ async function salir() {
         </li>
         <li class="nav-item"><RouterLink class="nav-link" to="/catalogo">Catálogo</RouterLink></li>
         <li v-if="sesion.usuario?.rol === 'desarrollador'" class="nav-item"><RouterLink class="nav-link" to="/mis-agentes">Mis agentes</RouterLink></li>
+        <li v-if="rolesConsumidores.includes(sesion.usuario?.rol)" class="nav-item">
+          <RouterLink class="nav-link" :to="{ name: 'mis-ejecuciones' }">Mis ejecuciones</RouterLink>
+        </li>
         <li v-if="sesion.usuario?.rol === 'admin'" class="nav-item"><RouterLink class="nav-link" to="/revision-agentes">Revisión de agentes</RouterLink></li>
         <li class="nav-item" v-if="sesion.usuario">
           <RouterLink class="nav-link" to="/panel">Panel</RouterLink>

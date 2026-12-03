@@ -135,6 +135,33 @@ Para habilitar la verificación en Marketplace, configure en `.env` una clave Fe
 - **Semilla.** Con la verificación habilitada, `seed` conserva las cinco cuentas de prueba y añade `auditoria-referidor@marketplace.test`, `auditoria-robot@marketplace.test` y `auditoria-manual@marketplace.test`. El referidor está activo. El robot puede aprobar la solicitud automática. La solicitud manual tiene un nombre corto y queda para el administrador, con el referido ya vinculado. Repetir `seed` conserva estados, contraseñas y vínculos.
 - **Comprobación.** Entre como administrador y abra **Aprobaciones** para revisar la solicitud manual. Entre con la cuenta referidora para comprobar el crédito de 5 USD y su código. Revise Mailpit para confirmar la entrega de la credencial. Pruebe el fallo y reenvío en un entorno aislado con datos ficticios.
 
+## Ejecución de agentes en Marketplace
+
+En una instalación nueva desde el ZIP, la ejecución usa el simulador incluido. Apruebe un agente mediante **Revisión de agentes** y use la API key recibida en Mailpit al activar una cuenta. El saldo para un agente de pago puede obtenerse mediante el flujo de referidos.
+
+```http
+POST /api/agentes/<id>/ejecuciones
+Authorization: Bearer <clave de Marketplace del titular>
+Idempotency-Key: <identificador único por invocación>
+Content-Type: application/json
+
+{"mensaje":"Hola"}
+```
+
+El servidor responde `202` cuando la invocación sigue pendiente y `200` si ya terminó, con estado `exitosa` o `fallida`. Para recuperar el estado o resultado, repita el mismo mensaje y agente con la misma clave. Una solicitud distinta con esa clave recibe `409`. Si no hay saldo, se devuelve `402` antes de invocar al proveedor.
+
+Use la misma cabecera `Authorization` para consultar `GET /api/ejecuciones?limite=20`, que devuelve el historial propio y el saldo disponible en centavos. Para paginar, envíe `siguiente_antes_de` del resultado como `antes_de`. `GET /api/ejecuciones/<id>` devuelve el detalle propio. El costo se confirma al guardar una respuesta válida. Un fallo o una reserva vencida quedan registrados con costo cero.
+
+Para habilitar OpenRouter, configure en el `.env` local del servidor:
+
+```dotenv
+MARKETPLACE_EJECUCION_PROVEEDOR=openrouter
+MARKETPLACE_OPENROUTER_API_KEY=<credencial privada del servidor>
+MARKETPLACE_OPENROUTER_MODELOS='{"simulado/eco-1":"proveedor/modelo"}'
+```
+
+Sustituya `proveedor/modelo` por un identificador válido en OpenRouter. Un agente sin correspondencia se rechaza antes de iniciar la ejecución. La revisión administrativa sigue usando el simulador de la configuración original. Para una base ya creada, aplique primero `database/init/04-ejecuciones-agentes.sql` en una copia respaldada y verifique la actualización antes de habilitar la función.
+
 ## Entrega (fase 1)
 
 1. Diligencie `ENTREGA.md`.

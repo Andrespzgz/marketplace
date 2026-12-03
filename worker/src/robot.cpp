@@ -1,7 +1,7 @@
 // Robot periódico (servicio "worker").
 //
 // Cada WORKER_INTERVAL_SECONDS segundos revisa perfiles pendientes y solicita
-// la aprobación de los elegibles. También procesa los correos ya confirmados.
+// la aprobación de los elegibles. También procesa correos y reservas vencidas.
 
 #include <curl/curl.h>
 
@@ -53,6 +53,10 @@ static std::string solicitar(const std::string& url, const std::string& token,
 static void ejecutar_ciclo(const std::string& backend, const std::string& token) {
     const std::string ruta = backend + "/api/internal/aprobaciones";
     long codigo = 0;
+    solicitar(backend + "/api/internal/ejecuciones/recuperar", token, &codigo, true);
+    if (codigo != 200 && codigo != 404) {
+        std::cout << "[robot] Recuperación de ejecuciones: HTTP " << codigo << std::endl;
+    }
     std::string respuesta = solicitar(ruta + "/candidatos", token, &codigo);
     if (codigo == 404) {
         std::cout << "[robot] Verificación de Marketplace deshabilitada." << std::endl;

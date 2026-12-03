@@ -9,6 +9,10 @@ import AprobacionesView from "@/views/AprobacionesView.vue";
 import CatalogoView from "@/views/CatalogoView.vue";
 import MisAgentesView from "@/views/MisAgentesView.vue";
 import RevisionAgentesView from "@/views/RevisionAgentesView.vue";
+import EjecutarAgenteView from "@/views/EjecutarAgenteView.vue";
+import MisEjecucionesView from "@/views/MisEjecucionesView.vue";
+import ActividadAgenteView from "@/views/ActividadAgenteView.vue";
+import { rolesConsumidores } from "@/ejecuciones";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -18,7 +22,13 @@ const router = createRouter({
     { path: "/registro", name: "registro", component: RegistroView },
     { path: "/directorio", name: "directorio", component: DirectorioView },
     { path: "/catalogo", name: "catalogo", component: CatalogoView },
+    { path: "/catalogo/:id/ejecutar", name: "ejecutar-agente", component: EjecutarAgenteView,
+      props: true, meta: { requiereSesion: true, roles: rolesConsumidores } },
+    { path: "/mis-ejecuciones", name: "mis-ejecuciones", component: MisEjecucionesView,
+      meta: { requiereSesion: true, roles: rolesConsumidores } },
     { path: "/mis-agentes", name: "mis-agentes", component: MisAgentesView, meta: { requiereSesion: true, roles: ["desarrollador"] } },
+    { path: "/mis-agentes/:id/actividad", name: "actividad-agente", component: ActividadAgenteView,
+      props: true, meta: { requiereSesion: true, roles: ["desarrollador"] } },
     { path: "/revision-agentes", name: "revision-agentes", component: RevisionAgentesView, meta: { requiereSesion: true, roles: ["admin"] } },
     { path: "/panel", name: "panel", component: PanelView, meta: { requiereSesion: true } },
     { path: "/aprobaciones", name: "aprobaciones", component: AprobacionesView, meta: { requiereSesion: true, roles: ["admin"] } },

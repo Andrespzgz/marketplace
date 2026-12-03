@@ -72,6 +72,20 @@ def cargar_configuracion() -> dict:
         if len(token_worker) < 32:
             raise RuntimeError("Configura un WORKER_TOKEN aleatorio de al menos 32 caracteres.")
     url_externa = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or caso["api_externa"]["url_simulador"]
+    proveedor_ejecucion = os.environ.get("MARKETPLACE_EJECUCION_PROVEEDOR", "simulador").strip()
+    if proveedor_ejecucion not in {"simulador", "openrouter"}:
+        raise RuntimeError("MARKETPLACE_EJECUCION_PROVEEDOR debe ser simulador u openrouter.")
+    try:
+        mapa_modelos = json.loads(os.environ.get("MARKETPLACE_OPENROUTER_MODELOS", "{}"))
+    except (ValueError, RecursionError):
+        raise RuntimeError("MARKETPLACE_OPENROUTER_MODELOS debe ser un objeto JSON.") from None
+    if not isinstance(mapa_modelos, dict) or any(
+        not isinstance(modelo, str) or not 1 <= len(modelo) <= 255
+        or not modelo.isascii() or any(c.isspace() for c in modelo)
+        or modelo.count("/") != 1 or not all(modelo.split("/"))
+        for modelo in mapa_modelos.values()
+    ):
+        raise RuntimeError("Configura correspondencias de modelos OpenRouter con el formato proveedor/modelo.")
     return {
         "SECRET_KEY": secreto,
         "APP_ALLOWED_ORIGINS": origenes,
@@ -97,4 +111,7 @@ def cargar_configuracion() -> dict:
         "MAIL_FROM": os.environ.get("MAIL_FROM", f"no-responder@{caso['clave']}.test"),
         "EXTERNAL_API_BASE_URL": url_externa.rstrip("/"),
         "EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),
+        "EJECUCION_PROVEEDOR": proveedor_ejecucion,
+        "OPENROUTER_API_KEY": os.environ.get("MARKETPLACE_OPENROUTER_API_KEY", "").strip(),
+        "OPENROUTER_MODELOS": mapa_modelos,
     }
