@@ -4,6 +4,7 @@ Punto de partida común para los dos casos del curso: **HealthSync** y **AI Agen
 
 - Enunciados y punto de partida de cada caso: [`casos/healthsync`](casos/healthsync/README.md) y [`casos/marketplace`](casos/marketplace/README.md).
 - Si recibió el ZIP de **Marketplace**, empiece por el [Inicio rápido](#inicio-rápido). Consulte [`GUIA_AUDITOR.md`](GUIA_AUDITOR.md) para la verificación del ZIP y las reglas de la actividad.
+- Para probar el flujo de referidos y gastar el crédito en una ejecución, siga la [`GUIA_CREDITOS_REFERIDOS.md`](GUIA_CREDITOS_REFERIDOS.md).
 
 **Todas las piezas del stack deben conservarse en su proyecto**: frontend Vue servido por nginx, backend Flask, MySQL, robot en C++, correo y consumo de la API externa. Puede modificar, reemplazar o extender los ejemplos, pero no eliminar una pieza.
 
