@@ -17,3 +17,4 @@ Thumbs.db
 .vscode/
 .env
 .env.example
+flujo-marketplace-auth-temporal.md

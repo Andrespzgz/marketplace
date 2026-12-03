@@ -6,6 +6,9 @@ import RegistroView from "@/views/RegistroView.vue";
 import PanelView from "@/views/PanelView.vue";
 import DirectorioView from "@/views/DirectorioView.vue";
 import AprobacionesView from "@/views/AprobacionesView.vue";
+import CatalogoView from "@/views/CatalogoView.vue";
+import MisAgentesView from "@/views/MisAgentesView.vue";
+import RevisionAgentesView from "@/views/RevisionAgentesView.vue";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,6 +17,9 @@ const router = createRouter({
     { path: "/ingresar", name: "ingresar", component: IngresarView },
     { path: "/registro", name: "registro", component: RegistroView },
     { path: "/directorio", name: "directorio", component: DirectorioView },
+    { path: "/catalogo", name: "catalogo", component: CatalogoView },
+    { path: "/mis-agentes", name: "mis-agentes", component: MisAgentesView, meta: { requiereSesion: true, roles: ["desarrollador"] } },
+    { path: "/revision-agentes", name: "revision-agentes", component: RevisionAgentesView, meta: { requiereSesion: true, roles: ["admin"] } },
     { path: "/panel", name: "panel", component: PanelView, meta: { requiereSesion: true } },
     { path: "/aprobaciones", name: "aprobaciones", component: AprobacionesView, meta: { requiereSesion: true, roles: ["admin"] } },
   ],

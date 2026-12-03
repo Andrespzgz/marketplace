@@ -99,6 +99,10 @@ scripts/                empaquetar.py
 
 ## Cómo extender la plantilla
 
+### Inicialización del catálogo de Marketplace
+
+La entrega se inicia con una base nueva: Docker Compose ejecuta los scripts de `database/init/` en orden al crear el volumen. `03-catalogo-agentes.sql` crea la tabla del catálogo después del esquema de cuentas. El procedimiento de inicio rápido construye los servicios y crea el volumen; no requiere ejecutar una migración manual para una instalación nueva. La actualización de bases existentes está fuera del alcance de esta entrega.
+
 **Tablas nuevas.** Agregue los scripts a `database/init/`. MySQL los ejecuta en orden alfabético al crear un volumen. Para actualizar un volumen existente, pruebe primero la aplicación aditiva del script en una copia respaldada.
 
 **Endpoints nuevos.** Cree un archivo `backend/app/rutas_<modulo>.py` con un `Blueprint` y regístrelo en `__init__.py`.
